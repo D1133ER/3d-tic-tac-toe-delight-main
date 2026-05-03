@@ -1,0 +1,119 @@
+@import "tailwindcss";
+@config "../tailwind.config.ts";
+
+/* Neon Arcade design system. All colors HSL. */
+
+@layer base {
+  :root {
+    /* Deep space background */
+    --background: 240 50% 6%;
+    --foreground: 220 40% 96%;
+
+    --card: 240 40% 10%;
+    --card-foreground: 220 40% 96%;
+
+    --popover: 240 40% 10%;
+    --popover-foreground: 220 40% 96%;
+
+    /* Electric indigo (X) */
+    --primary: 244 76% 60%;
+    --primary-foreground: 240 50% 6%;
+    --primary-glow: 244 100% 72%;
+
+    /* Mint neon (O) */
+    --secondary: 156 100% 72%;
+    --secondary-foreground: 240 50% 6%;
+    --secondary-glow: 156 100% 80%;
+
+    --muted: 240 30% 14%;
+    --muted-foreground: 220 20% 70%;
+
+    --accent: 244 76% 60%;
+    --accent-foreground: 220 40% 96%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 220 40% 96%;
+
+    --border: 244 40% 22%;
+    --input: 240 30% 14%;
+    --ring: 244 76% 60%;
+
+    --radius: 0.85rem;
+
+    /* Neon palette */
+    --neon-bg: 240 60% 4%;
+    --neon-board: 244 60% 14%;
+    --neon-x: 244 100% 66%;
+    --neon-o: 156 100% 70%;
+
+    --gradient-hero: radial-gradient(ellipse at top, hsl(244 70% 18% / 0.8), transparent 60%),
+                     radial-gradient(ellipse at bottom, hsl(156 70% 14% / 0.4), transparent 60%);
+    --gradient-glass: linear-gradient(135deg, hsl(244 60% 20% / 0.35), hsl(240 50% 8% / 0.55));
+    --shadow-neon-x: 0 0 40px hsl(244 100% 66% / 0.55), 0 0 80px hsl(244 100% 66% / 0.25);
+    --shadow-neon-o: 0 0 40px hsl(156 100% 70% / 0.55), 0 0 80px hsl(156 100% 70% / 0.25);
+
+    --sidebar-background: 240 40% 8%;
+    --sidebar-foreground: 220 40% 96%;
+    --sidebar-primary: 244 76% 60%;
+    --sidebar-primary-foreground: 240 50% 6%;
+    --sidebar-accent: 240 30% 14%;
+    --sidebar-accent-foreground: 220 40% 96%;
+    --sidebar-border: 244 40% 22%;
+    --sidebar-ring: 244 76% 60%;
+  }
+
+  .dark {
+    /* Same palette — app is dark by default */
+    --background: 240 50% 6%;
+    --foreground: 220 40% 96%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html, body, #root {
+    @apply h-full;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Inter', system-ui, sans-serif;
+    background-image: var(--gradient-hero);
+    background-attachment: fixed;
+    overflow: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer components {
+  .glass {
+    background: var(--gradient-glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid hsl(var(--border) / 0.6);
+  }
+
+  .neon-text-x {
+    color: hsl(var(--neon-x));
+    text-shadow: 0 0 12px hsl(var(--neon-x) / 0.6), 0 0 28px hsl(var(--neon-x) / 0.35);
+  }
+
+  .neon-text-o {
+    color: hsl(var(--neon-o));
+    text-shadow: 0 0 12px hsl(var(--neon-o) / 0.6), 0 0 28px hsl(var(--neon-o) / 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
