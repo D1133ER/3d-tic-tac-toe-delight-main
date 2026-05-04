@@ -5,9 +5,6 @@ import {
   Lightformer,
   RoundedBox,
   Sparkles,
-  AccumulativeShadows,
-  RandomizedLight,
-  MeshTransmissionMaterial,
 } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
 import { easing } from "maath";
@@ -283,11 +280,11 @@ function WinBeam({ status }: { status: Status }) {
   if (!data) return null;
   return (
     <group position={data.mid} rotation={[0, data.angle, 0]}>
-      <mesh ref={meshRef} rotation={[0, 0, Math.PI / 2]}>
+      <mesh ref={meshRef} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.07, 0.07, data.length, 24]} />
         <meshBasicMaterial color={data.color} toneMapped={false} />
       </mesh>
-      <mesh ref={haloRef} rotation={[0, 0, Math.PI / 2]}>
+      <mesh ref={haloRef} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.22, 0.22, data.length, 24]} />
         <meshBasicMaterial color={data.color} transparent opacity={0.25} toneMapped={false} depthWrite={false} />
       </mesh>
