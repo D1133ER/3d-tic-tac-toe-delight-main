@@ -1,7 +1,8 @@
-import { Suspense, useMemo } from "react";
-import Scene from "@/three/Scene";
+import { Suspense, lazy, useMemo } from "react";
 import HUD from "@/components/HUD";
 import { useGame } from "@/game/useGame";
+
+const Scene = lazy(() => import("@/three/Scene"));
 
 const Index = () => {
   const { state, tryPlace, newRound, resetMatch, setMode, setAiPlayer } = useGame();

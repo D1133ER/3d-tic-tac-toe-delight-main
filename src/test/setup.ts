@@ -1,8 +1,7 @@
 import "@testing-library/jest-dom";
 
-Object.defineProperty(window, "matchMedia", {
-  writable: true,
-  value: (query: string) => ({
+const matchMediaMock = (query: string): MediaQueryList =>
+  ({
     matches: false,
     media: query,
     onchange: null,
@@ -10,6 +9,10 @@ Object.defineProperty(window, "matchMedia", {
     removeListener: () => {},
     addEventListener: () => {},
     removeEventListener: () => {},
-    dispatchEvent: () => {},
-  }),
+    dispatchEvent: () => false,
+  }) as MediaQueryList;
+
+Object.defineProperty(window, "matchMedia", {
+  writable: true,
+  value: matchMediaMock,
 });

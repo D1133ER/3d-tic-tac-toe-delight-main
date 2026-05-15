@@ -1,17 +1,11 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import {
-  ContactShadows,
-  Environment,
-  Lightformer,
-  RoundedBox,
-  Sparkles,
-} from "@react-three/drei";
-import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
 import { easing } from "maath";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Board, Player } from "@/game/engine";
 import type { Status } from "@/game/useGame";
+
+const SceneEffects = lazy(() => import("./SceneEffects"));
 
 const X_COLOR = new THREE.Color("#8b93ff");
 const O_COLOR = new THREE.Color("#73ffb8");
@@ -40,50 +34,77 @@ function easeOutBack(t: number): number {
 }
 function easeOutCubic(t: number): number { return 1 - Math.pow(1 - t, 3); }
 
-function PieceX() {
+function createSeed(...values: number[]): number {
+  let seed = 2166136261;
+  for (const value of values) {
+    seed ^= value | 0;
+    seed = Math.imul(seed, 16777619);
+  }
+  return seed >>> 0;
+}
+
+function createRng(seed: number): () => number {
+  let state = seed || 1;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function PieceX({ ghost = false }: { ghost?: boolean }) {
   return (
     <group>
-      <RoundedBox args={[0.82, 0.16, 0.16]} radius={0.06} smoothness={6} rotation={[0, 0, Math.PI / 4]} castShadow receiveShadow>
+      <mesh rotation={[0, 0, Math.PI / 4]} castShadow={!ghost} receiveShadow={!ghost}>
+        <boxGeometry args={[0.82, 0.16, 0.16]} />
         <meshPhysicalMaterial
           color={X_COLOR}
           emissive={X_EMISSIVE}
-          emissiveIntensity={1.4}
+          emissiveIntensity={ghost ? 0.6 : 1.4}
           metalness={0.55}
           roughness={0.18}
           clearcoat={1}
           clearcoatRoughness={0.1}
           toneMapped={false}
+          transparent={ghost}
+          opacity={ghost ? 0.28 : 1}
         />
-      </RoundedBox>
-      <RoundedBox args={[0.82, 0.16, 0.16]} radius={0.06} smoothness={6} rotation={[0, 0, -Math.PI / 4]} castShadow receiveShadow>
+      </mesh>
+      <mesh rotation={[0, 0, -Math.PI / 4]} castShadow={!ghost} receiveShadow={!ghost}>
+        <boxGeometry args={[0.82, 0.16, 0.16]} />
         <meshPhysicalMaterial
           color={X_COLOR}
           emissive={X_EMISSIVE}
-          emissiveIntensity={1.4}
+          emissiveIntensity={ghost ? 0.6 : 1.4}
           metalness={0.55}
           roughness={0.18}
           clearcoat={1}
           clearcoatRoughness={0.1}
           toneMapped={false}
+          transparent={ghost}
+          opacity={ghost ? 0.28 : 1}
         />
-      </RoundedBox>
+      </mesh>
     </group>
   );
 }
 
-function PieceO() {
+function PieceO({ ghost = false }: { ghost?: boolean }) {
   return (
-    <mesh castShadow receiveShadow rotation={[Math.PI / 2, 0, 0]}>
+    <mesh castShadow={!ghost} receiveShadow={!ghost} rotation={[Math.PI / 2, 0, 0]}>
       <torusGeometry args={[0.36, 0.11, 32, 96]} />
       <meshPhysicalMaterial
         color={O_COLOR}
         emissive={O_EMISSIVE}
-        emissiveIntensity={1.4}
+        emissiveIntensity={ghost ? 0.6 : 1.4}
         metalness={0.6}
         roughness={0.15}
         clearcoat={1}
         clearcoatRoughness={0.08}
         toneMapped={false}
+        transparent={ghost}
+        opacity={ghost ? 0.28 : 1}
       />
     </mesh>
   );
@@ -120,14 +141,15 @@ interface CellProps {
   isWinning: boolean;
   canPlay: boolean;
   onPlay: () => void;
+  turn: Player;
 }
 
-function Cell({ idx, value, isWinning, canPlay, onPlay }: CellProps) {
+function Cell({ idx, value, isWinning, canPlay, onPlay, turn }: CellProps) {
   const pos = useMemo(() => cellPosition(idx), [idx]);
   const groupRef = useRef<THREE.Group>(null);
   const pieceRef = useRef<THREE.Group>(null);
   const rimRef = useRef<THREE.Mesh>(null);
-  const cellMeshRef = useRef<THREE.Mesh>(null);
+  const cellMeshRef = useRef<THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>>(null);
   const [hovered, setHovered] = useState(false);
   const placedAt = useRef<number | null>(null);
   const [shockTrigger, setShockTrigger] = useState(0);
@@ -190,13 +212,15 @@ function Cell({ idx, value, isWinning, canPlay, onPlay }: CellProps) {
 
     // Cell emissive intensity lerp
     if (cellMeshRef.current) {
-      const mat = cellMeshRef.current.material as THREE.MeshPhysicalMaterial;
-      const target = isWinning ? 0.9 : (hovered && canPlay && !value) ? 0.45 : 0.08;
-      mat.emissiveIntensity += (target - mat.emissiveIntensity) * Math.min(1, delta * 6);
-      const targetColor = isWinning
-        ? (value === "X" ? X_EMISSIVE : O_EMISSIVE)
-        : RIM_IDLE;
-      (mat.emissive as THREE.Color).lerp(targetColor, Math.min(1, delta * 6));
+      const material = cellMeshRef.current.material;
+      if (!Array.isArray(material) && material instanceof THREE.MeshPhysicalMaterial) {
+        const target = isWinning ? 0.9 : (hovered && canPlay && !value) ? 0.45 : 0.08;
+        material.emissiveIntensity += (target - material.emissiveIntensity) * Math.min(1, delta * 6);
+        const targetColor = isWinning
+          ? (value === "X" ? X_EMISSIVE : O_EMISSIVE)
+          : RIM_IDLE;
+        material.emissive.lerp(targetColor, Math.min(1, delta * 6));
+      }
     }
   });
 
@@ -204,11 +228,8 @@ function Cell({ idx, value, isWinning, canPlay, onPlay }: CellProps) {
 
   return (
     <group ref={groupRef} position={pos}>
-      <RoundedBox
-        ref={cellMeshRef as any}
-        args={[CELL_SIZE, CELL_HEIGHT, CELL_SIZE]}
-        radius={0.08}
-        smoothness={6}
+      <mesh
+        ref={cellMeshRef}
         castShadow
         receiveShadow
         onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = canPlay && !value ? "pointer" : "default"; }}
@@ -224,7 +245,8 @@ function Cell({ idx, value, isWinning, canPlay, onPlay }: CellProps) {
           clearcoat={0.9}
           clearcoatRoughness={0.15}
         />
-      </RoundedBox>
+        <boxGeometry args={[CELL_SIZE, CELL_HEIGHT, CELL_SIZE]} />
+      </mesh>
 
       {/* Rim ring on top of cell */}
       <mesh ref={rimRef} position={[0, CELL_HEIGHT / 2 + 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -235,6 +257,11 @@ function Cell({ idx, value, isWinning, canPlay, onPlay }: CellProps) {
       {value && (
         <group ref={pieceRef} position={[0, 0.32, 0]}>
           {value === "X" ? <PieceX /> : <PieceO />}
+        </group>
+      )}
+      {!value && hovered && canPlay && (
+        <group position={[0, 0.32, 0]}>
+          {turn === "X" ? <PieceX ghost /> : <PieceO ghost />}
         </group>
       )}
 
@@ -292,33 +319,36 @@ function WinBeam({ status }: { status: Status }) {
   );
 }
 
-function Particles({ status }: { status: Status }) {
+function Particles({ status, seed }: { status: Status; seed: number }) {
   const ref = useRef<THREE.Points>(null);
   const start = useRef<number | null>(null);
 
   const data = useMemo(() => {
     if (status.kind !== "win") return null;
+    const rng = createRng(createSeed(...status.line, Math.floor(seed)));
     const perCell = 90;
     const count = perCell * 3;
     const positions = new Float32Array(count * 3);
+    const basePositions = new Float32Array(count * 3);
     const velocities = new Float32Array(count * 3);
     status.line.forEach((cellIdx, ci) => {
       const [x, , z] = cellPosition(cellIdx);
       for (let j = 0; j < perCell; j++) {
         const k = (ci * perCell + j) * 3;
-        positions[k] = x;
-        positions[k + 1] = 0.45;
-        positions[k + 2] = z;
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.random() * Math.PI * 0.55;
-        const speed = 1.8 + Math.random() * 2.6;
+        basePositions[k] = x;
+        basePositions[k + 1] = 0.45;
+        basePositions[k + 2] = z;
+        const theta = rng() * Math.PI * 2;
+        const phi = rng() * Math.PI * 0.55;
+        const speed = 1.8 + rng() * 2.6;
         velocities[k] = Math.cos(theta) * Math.sin(phi) * speed;
         velocities[k + 1] = Math.cos(phi) * speed * 1.4 + 1.2;
         velocities[k + 2] = Math.sin(theta) * Math.sin(phi) * speed;
       }
     });
-    return { positions: positions.slice(), basePositions: positions, velocities, count };
-  }, [status]);
+    positions.set(basePositions);
+    return { positions, basePositions, velocities, count };
+  }, [seed, status]);
 
   useEffect(() => { start.current = null; }, [status]);
 
@@ -347,14 +377,14 @@ function Particles({ status }: { status: Status }) {
   return (
     <points ref={ref}>
       <bufferGeometry>
-        <bufferAttribute attach="attributes-position" count={data.count} array={data.positions} itemSize={3} />
+        <bufferAttribute attach="attributes-position" args={[data.positions, 3]} />
       </bufferGeometry>
       <pointsMaterial color={color} size={0.07} sizeAttenuation transparent opacity={1} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} />
     </points>
   );
 }
 
-function CameraRig({ status, lastMoveTs }: { status: Status; lastMoveTs: number }) {
+function CameraRig({ status, lastMoveTs }: { status: Status; lastMoveTs: number }): null {
   const { camera, pointer } = useThree();
   const idleAngle = useRef(0);
   const winAngle = useRef(0);
@@ -414,15 +444,194 @@ function Plinth({ status }: { status: Status }) {
   return (
     <group ref={ref}>
       {/* Main plinth */}
-      <RoundedBox args={[size, 0.28, size]} radius={0.08} smoothness={6} position={[0, -0.25, 0]} receiveShadow castShadow>
+      <mesh position={[0, -0.25, 0]} receiveShadow castShadow>
+        <boxGeometry args={[size, 0.28, size]} />
         <meshPhysicalMaterial color={PLINTH_COLOR} metalness={0.85} roughness={0.35} clearcoat={1} clearcoatRoughness={0.2} />
-      </RoundedBox>
+      </mesh>
       {/* Inset glow trench */}
       <mesh position={[0, -0.108, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[size * 0.49, size * 0.51, 4]} />
         <meshBasicMaterial color="#5b6cff" toneMapped={false} transparent opacity={0.6} />
       </mesh>
     </group>
+  );
+}
+
+// Glowing neon grid separator bars (the classic tic-tac-toe lines)
+function GridBars({ turn, status }: { turn: Player; status: Status }) {
+  const r1 = useRef<THREE.Mesh>(null);
+  const r2 = useRef<THREE.Mesh>(null);
+  const r3 = useRef<THREE.Mesh>(null);
+  const r4 = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }, delta) => {
+    const t = clock.elapsedTime;
+    const pulse = 0.5 + Math.sin(t * 2.0) * 0.15;
+    const targetColor = status.kind === "win"
+      ? (status.winner === "X" ? X_EMISSIVE : O_EMISSIVE)
+      : (turn === "X" ? X_EMISSIVE : O_EMISSIVE);
+    for (const r of [r1, r2, r3, r4]) {
+      if (!r.current) continue;
+      const mat = r.current.material as THREE.MeshBasicMaterial;
+      (mat.color as THREE.Color).lerp(targetColor, delta * 4);
+      mat.opacity = Math.min(pulse * (status.kind === "win" ? 1.5 : 1.0), 1);
+    }
+  });
+
+  const len = STEP * 3 + 0.3;
+  const y = CELL_HEIGHT / 2 + 0.015;
+  const half = STEP / 2;
+
+  return (
+    <group position={[0, y, 0]}>
+      <mesh ref={r1} position={[0, 0, -half]}>
+        <boxGeometry args={[len, 0.03, 0.03]} />
+        <meshBasicMaterial color="#4f46e5" transparent opacity={0.5} toneMapped={false} />
+      </mesh>
+      <mesh ref={r2} position={[0, 0, half]}>
+        <boxGeometry args={[len, 0.03, 0.03]} />
+        <meshBasicMaterial color="#4f46e5" transparent opacity={0.5} toneMapped={false} />
+      </mesh>
+      <mesh ref={r3} position={[-half, 0, 0]}>
+        <boxGeometry args={[0.03, 0.03, len]} />
+        <meshBasicMaterial color="#4f46e5" transparent opacity={0.5} toneMapped={false} />
+      </mesh>
+      <mesh ref={r4} position={[half, 0, 0]}>
+        <boxGeometry args={[0.03, 0.03, len]} />
+        <meshBasicMaterial color="#4f46e5" transparent opacity={0.5} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+// Dynamic point lights that pulse brighter on the active player's side
+function TurnLights({ turn, status }: { turn: Player; status: Status }) {
+  const xLightRef = useRef<THREE.PointLight>(null);
+  const oLightRef = useRef<THREE.PointLight>(null);
+
+  useFrame((_, delta) => {
+    if (!xLightRef.current || !oLightRef.current) return;
+    let xTarget = 10;
+    let oTarget = 10;
+    if (status.kind === "win") {
+      xTarget = status.winner === "X" ? 72 : 10;
+      oTarget = status.winner === "O" ? 66 : 10;
+    } else if (status.kind === "playing") {
+      xTarget = turn === "X" ? 48 : 10;
+      oTarget = turn === "O" ? 44 : 10;
+    }
+    xLightRef.current.intensity += (xTarget - xLightRef.current.intensity) * Math.min(1, delta * 2.5);
+    oLightRef.current.intensity += (oTarget - oLightRef.current.intensity) * Math.min(1, delta * 2.5);
+  });
+
+  return (
+    <>
+      <pointLight ref={xLightRef} position={[-3.5, 2, -3]} intensity={10} color="#4f46e5" distance={12} decay={2} />
+      <pointLight ref={oLightRef} position={[3.5, 2, 3]} intensity={10} color="#73ffb8" distance={12} decay={2} />
+    </>
+  );
+}
+
+// Tall glowing pillars that shoot up from each winning cell
+function VictoryPillars({ status }: { status: Status }) {
+  const r0 = useRef<THREE.Mesh>(null);
+  const r1 = useRef<THREE.Mesh>(null);
+  const r2 = useRef<THREE.Mesh>(null);
+  const startRef = useRef<number | null>(null);
+
+  useEffect(() => { startRef.current = null; }, [status]);
+
+  useFrame(({ clock }) => {
+    if (status.kind !== "win") return;
+    if (startRef.current === null) startRef.current = clock.elapsedTime;
+    const t = clock.elapsedTime - startRef.current;
+    const grow = easeOutCubic(Math.min(1, t / 0.6));
+    const pulse = 0.08 + Math.sin(clock.elapsedTime * 4) * 0.05;
+    for (const r of [r0, r1, r2]) {
+      if (!r.current) continue;
+      r.current.scale.y = grow;
+      (r.current.material as THREE.MeshBasicMaterial).opacity = pulse * grow;
+    }
+  });
+
+  if (status.kind !== "win") return null;
+
+  const color = status.winner === "X" ? X_COLOR : O_COLOR;
+  const PILLAR_H = 8;
+  const [x0, , z0] = cellPosition(status.line[0]);
+  const [x1, , z1] = cellPosition(status.line[1]);
+  const [x2, , z2] = cellPosition(status.line[2]);
+
+  return (
+    <>
+      <mesh ref={r0} position={[x0, PILLAR_H / 2, z0]} scale={[1, 0, 1]}>
+        <cylinderGeometry args={[0.06, 0.45, PILLAR_H, 16, 1, true]} />
+        <meshBasicMaterial color={color} transparent opacity={0} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh ref={r1} position={[x1, PILLAR_H / 2, z1]} scale={[1, 0, 1]}>
+        <cylinderGeometry args={[0.06, 0.45, PILLAR_H, 16, 1, true]} />
+        <meshBasicMaterial color={color} transparent opacity={0} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh ref={r2} position={[x2, PILLAR_H / 2, z2]} scale={[1, 0, 1]}>
+        <cylinderGeometry args={[0.06, 0.45, PILLAR_H, 16, 1, true]} />
+        <meshBasicMaterial color={color} transparent opacity={0} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+      </mesh>
+    </>
+  );
+}
+
+// Particle burst from the center of the board on a draw
+function DrawBurst({ status, seed }: { status: Status; seed: number }) {
+  const ref = useRef<THREE.Points>(null);
+  const startRef = useRef<number | null>(null);
+
+  const data = useMemo(() => {
+    if (status.kind !== "draw") return null;
+    const rng = createRng(createSeed(Math.floor(seed), 0xd12));
+    const count = 200;
+    const positions = new Float32Array(count * 3); // start at origin
+    const velocities = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const k = i * 3;
+      const theta = rng() * Math.PI * 2;
+      const phi = (rng() * Math.PI) / 2; // upper hemisphere
+      const speed = 1.5 + rng() * 2.8;
+      velocities[k]     = Math.cos(theta) * Math.sin(phi) * speed;
+      velocities[k + 1] = Math.cos(phi) * speed + 0.6;
+      velocities[k + 2] = Math.sin(theta) * Math.sin(phi) * speed;
+    }
+    return { count, positions, velocities };
+  }, [seed, status]);
+
+  useEffect(() => { startRef.current = null; }, [status]);
+
+  useFrame(({ clock }) => {
+    if (!ref.current || !data) return;
+    if (startRef.current === null) startRef.current = clock.elapsedTime;
+    const t = clock.elapsedTime - startRef.current;
+    const dur = 2.2;
+    const posAttr = ref.current.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const arr = posAttr.array as Float32Array;
+    for (let i = 0; i < data.count; i++) {
+      const k = i * 3;
+      arr[k]     = data.velocities[k]     * t;
+      arr[k + 1] = data.velocities[k + 1] * t - 4.5 * t * t;
+      arr[k + 2] = data.velocities[k + 2] * t;
+    }
+    posAttr.needsUpdate = true;
+    (ref.current.material as THREE.PointsMaterial).opacity = Math.max(0, 1 - t / dur);
+    ref.current.visible = t < dur;
+  });
+
+  if (status.kind !== "draw" || !data) return null;
+
+  return (
+    <points ref={ref} position={[0, 0.4, 0]}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[data.positions, 3]} />
+      </bufferGeometry>
+      <pointsMaterial size={0.06} color="#9aa5ff" transparent opacity={1} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} />
+    </points>
   );
 }
 
@@ -444,8 +653,20 @@ interface SceneProps {
   lastMoveTs: number;
 }
 
-export default function Scene({ board, status, canPlay, onPlay, lastMoveTs }: SceneProps) {
+export default function Scene({ board, status, turn, canPlay, onPlay, lastMoveTs }: SceneProps) {
   const winSet = useMemo(() => new Set(status.kind === "win" ? status.line : []), [status]);
+  const [showEffects, setShowEffects] = useState(false);
+
+  useEffect(() => {
+    const timerId = window.setTimeout(() => {
+      startTransition(() => {
+        setShowEffects(true);
+      });
+    }, 150);
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, []);
 
   return (
     <Canvas
@@ -469,21 +690,13 @@ export default function Scene({ board, status, canPlay, onPlay, lastMoveTs }: Sc
         shadow-camera-top={6}
         shadow-camera-bottom={-6}
       />
-      <pointLight position={[-3.5, 2, -3]} intensity={28} color={"#4f46e5"} distance={12} decay={2} />
-      <pointLight position={[3.5, 2, 3]} intensity={24} color={"#73ffb8"} distance={12} decay={2} />
-
-      {/* Studio lightformers via Environment */}
-      <Environment resolution={256} frames={1}>
-        <Lightformer intensity={2} position={[0, 5, 0]} scale={[10, 1, 1]} color="#9aa5ff" />
-        <Lightformer intensity={1.5} position={[-5, 1, 1]} scale={[3, 4, 1]} color="#4f46e5" />
-        <Lightformer intensity={1.5} position={[5, 1, 1]} scale={[3, 4, 1]} color="#1fd396" />
-        <Lightformer intensity={0.8} position={[0, -3, 5]} scale={[10, 4, 1]} color="#1a1f6b" />
-      </Environment>
+      <TurnLights turn={turn} status={status} />
 
       <CameraRig status={status} lastMoveTs={lastMoveTs} />
 
       <group>
         <Plinth status={status} />
+        <GridBars turn={turn} status={status} />
         {board.map((v, idx) => (
           <Cell
             key={idx}
@@ -492,22 +705,21 @@ export default function Scene({ board, status, canPlay, onPlay, lastMoveTs }: Sc
             isWinning={winSet.has(idx)}
             canPlay={canPlay(idx)}
             onPlay={() => onPlay(idx)}
+            turn={turn}
           />
         ))}
         <WinBeam status={status} />
-        <Particles status={status} />
+        <Particles status={status} seed={lastMoveTs} />
+        <VictoryPillars status={status} />
+        <DrawBurst status={status} seed={lastMoveTs} />
       </group>
 
-      {/* Ambient atmospheric sparkles */}
-      <Sparkles count={60} scale={[10, 4, 10]} size={2} speed={0.3} opacity={0.5} color="#7c83ff" />
-
       <Floor />
-      <ContactShadows position={[0, -0.39, 0]} opacity={0.6} scale={12} blur={2.6} far={5} resolution={1024} />
-
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={1.1} luminanceThreshold={0.25} luminanceSmoothing={0.85} mipmapBlur />
-        <Vignette eskil={false} offset={0.18} darkness={0.9} />
-      </EffectComposer>
+      {showEffects && (
+        <Suspense fallback={null}>
+          <SceneEffects />
+        </Suspense>
+      )}
     </Canvas>
   );
 }
