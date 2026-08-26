@@ -13,9 +13,12 @@ export default defineConfig(({ mode }) => ({
     },
   },
   plugins: [react(), tailwindcss()],
+  build: {
+    chunkSizeWarningLimit: 1100,
+  },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
     dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@tanstack/react-query", "@tanstack/query-core"],
   },

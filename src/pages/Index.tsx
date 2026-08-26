@@ -5,7 +5,7 @@ import { useGame } from "@/game/useGame";
 const Scene = lazy(() => import("@/three/Scene"));
 
 const Index = () => {
-  const { state, tryPlace, newRound, resetMatch, setMode, setAiPlayer } = useGame();
+  const { state, tryPlace, newRound, resetMatch, setMode, setAiPlayer, setAiDifficulty } = useGame();
 
   const lastMoveTs = useMemo(() => {
     return state.moveHistory.length ? state.moveHistory[state.moveHistory.length - 1].ts : 0;
@@ -37,6 +37,7 @@ const Index = () => {
         state={state}
         onMode={setMode}
         onAiSide={setAiPlayer}
+        onAiDifficulty={setAiDifficulty}
         onNewRound={() => newRound("X")}
         onReset={resetMatch}
       />

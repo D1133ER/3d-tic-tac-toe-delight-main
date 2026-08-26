@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { availableMoves, bestMove, getWinner, isDraw, other, type Board } from "@/game/engine";
+import { describe, expect, it, vi } from "vitest";
+import { availableMoves, bestMove, chooseAIMove, getWinner, isDraw, other, type Board } from "@/game/engine";
 
 describe("engine", () => {
   it("detects horizontal and diagonal winners", () => {
@@ -47,5 +47,21 @@ describe("engine", () => {
     const board: Board = ["X", "X", null, null, "O", null, null, null, null];
 
     expect(bestMove(board, "O")).toBe(2);
+  });
+
+  it("easy AI picks a legal random move", () => {
+    const board: Board = ["X", null, "O", null, null, null, "X", "O", null];
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.99);
+
+    const move = chooseAIMove(board, "O", "easy");
+
+    expect([1, 3, 4, 5, 8]).toContain(move);
+    randomSpy.mockRestore();
+  });
+
+  it("medium AI still handles immediate tactical blocks", () => {
+    const board: Board = ["X", "X", null, null, "O", null, null, null, null];
+
+    expect(chooseAIMove(board, "O", "medium")).toBe(2);
   });
 });

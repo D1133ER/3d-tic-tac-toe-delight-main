@@ -1,56 +1,95 @@
-# 3D Tic Tac Toe Delight
+# 3D Tic-Tac-Toe Delight
 
-A polished, high-performance 3D Tic Tac Toe game built with **React**, **Three.js**, and **React Three Fiber**. This project features a stylized, atmospheric game world with smooth animations, post-processing effects, and an intelligent AI opponent.
+A 3D-styled Tic-Tac-Toe game built with React, TypeScript, and React Three Fiber.
 
-## 🚀 Key Features
+## Tech Stack
 
-*   **Immersive 3D Experience:** Uses `@react-three/fiber` and `@react-three/drei` for beautiful rendering.
-*   **Intelligent AI:** Implements a Minimax algorithm for a challenging single-player experience.
-*   **Polished UX/UI:** Smooth animations (ease-out-back/cubic), particle effects, and dynamic camera movements for a responsive "alive" feel.
-*   **Visual Effects:** Features bloom, lighting, and shadow effects for a premium look.
+- React 19 + TypeScript
+- Vite
+- React Three Fiber + Three.js
+- Tailwind CSS + Radix UI primitives
+- Framer Motion
+- Vitest + Testing Library
 
-## 🛠️ Tech Stack
-
-*   **Framework:** React 19 (TypeScript)
-*   **3D Engine:** React Three Fiber / Three.js
-*   **Build Tool:** Vite
-*   **Styling & UI:** Tailwind CSS, Radix UI, Lucide React
-*   **Animations:** Framer Motion, Maath (easing)
-*   **Testing:** Vitest
-
-## 📦 Getting Started
+## Getting Started
 
 ### Prerequisites
 
-*   Node.js (v20+ recommended)
-*   npm or bun
+- Node.js 20+ recommended
+- npm (project currently includes package-lock.json)
 
-### Installation
+### Install
 
-1. Clone the repository:
-   ```bash
-   git clone <repository-url>
-   cd 3d-tic-tac-toe-delight
-   ```
+```bash
+npm install
+```
 
-2. Install dependencies:
-   ```bash
-   npm install
-   # or
-   bun install
-   ```
+### Run Development Server
 
-### Running the Application
+```bash
+npm run dev
+```
 
-*   **Development:** `npm run dev`
-*   **Build:** `npm run build`
-*   **Test:** `npm run test`
+Default local URL:
 
-## 🕹️ Project Structure
+- http://localhost:8080/
 
-*   `/src/game`: Core game logic, minimax algorithm, and game state management.
-*   `/src/three`: 3D scene components, shaders, and visual effects.
-*   `/src/components`: UI components powered by Radix UI and Tailwind.
+## Scripts
 
----
-Built with passion for interactive web design.
+- `npm run dev` - Start Vite development server
+- `npm run build` - Build production bundle
+- `npm run build:dev` - Build in development mode
+- `npm run preview` - Preview production build locally
+- `npm run lint` - Run ESLint
+- `npm run test` - Run tests once with Vitest
+- `npm run test:watch` - Run Vitest in watch mode
+
+## Project Structure
+
+```text
+src/
+  components/
+    HUD.tsx            # Overlay controls and scoreboard
+  game/
+    engine.ts          # Pure game logic (winner, draw, minimax AI)
+    useGame.ts         # React state hook and move flow
+  pages/
+    Index.tsx          # Wires game state to scene and HUD
+  three/
+    Scene.tsx          # 3D board rendering and interactions
+    SceneEffects.tsx   # Post-processing and scene polish
+  test/
+    engine.test.ts     # Game engine unit tests
+    useGame.test.tsx   # Hook behavior tests
+```
+
+## Gameplay Architecture
+
+- `engine.ts` is framework-agnostic and contains pure functions:
+  - Win/draw detection
+  - Legal move generation
+  - Minimax AI move selection
+- `useGame.ts` owns React state, turn management, score tracking, and AI timing.
+- `Scene.tsx` is display-first and receives state via props.
+
+## Testing
+
+Run all tests:
+
+```bash
+npm run test
+```
+
+Watch mode:
+
+```bash
+npm run test:watch
+```
+
+## Build Notes
+
+- Vite config is compatible with native config loading and uses `import.meta.dirname` in path resolution.
+
+## License
+
+No license file is currently defined in this repository.

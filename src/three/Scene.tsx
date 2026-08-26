@@ -1,19 +1,25 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { easing } from "maath";
-import { Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState } from "react";
-import * as THREE from "three";
+import { useMemo, useRef, useState } from "react";
+import {
+  ACESFilmicToneMapping,
+  AdditiveBlending,
+  Color,
+  DoubleSide,
+  MeshPhysicalMaterial,
+  Vector3,
+} from "three";
+import type * as THREE from "three";
 import type { Board, Player } from "@/game/engine";
 import type { Status } from "@/game/useGame";
 
-const SceneEffects = lazy(() => import("./SceneEffects"));
-
-const X_COLOR = new THREE.Color("#8b93ff");
-const O_COLOR = new THREE.Color("#73ffb8");
-const X_EMISSIVE = new THREE.Color("#4f46e5");
-const O_EMISSIVE = new THREE.Color("#1fd396");
-const PLINTH_COLOR = new THREE.Color("#08081c");
-const CELL_COLOR = new THREE.Color("#0f1136");
-const RIM_IDLE = new THREE.Color("#3946a8");
+const X_COLOR = new Color("#8b93ff");
+const O_COLOR = new Color("#73ffb8");
+const X_EMISSIVE = new Color("#4f46e5");
+const O_EMISSIVE = new Color("#1fd396");
+const PLINTH_COLOR = new Color("#08081c");
+const CELL_COLOR = new Color("#0f1136");
+const RIM_IDLE = new Color("#3946a8");
 
 const CELL_SIZE = 1.1;
 const CELL_GAP = 0.14;
@@ -130,7 +136,7 @@ function Shockwave({ trigger }: { trigger: number }) {
   return (
     <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, CELL_HEIGHT / 2 + 0.005, 0]} visible={false}>
       <ringGeometry args={[0.32, 0.42, 64]} />
-      <meshBasicMaterial color="#aab7ff" transparent opacity={0} toneMapped={false} side={THREE.DoubleSide} />
+      <meshBasicMaterial color="#aab7ff" transparent opacity={0} toneMapped={false} side={DoubleSide} />
     </mesh>
   );
 }
@@ -213,7 +219,7 @@ function Cell({ idx, value, isWinning, canPlay, onPlay, turn }: CellProps) {
     // Cell emissive intensity lerp
     if (cellMeshRef.current) {
       const material = cellMeshRef.current.material;
-      if (!Array.isArray(material) && material instanceof THREE.MeshPhysicalMaterial) {
+      if (!Array.isArray(material) && material instanceof MeshPhysicalMaterial) {
         const target = isWinning ? 0.9 : (hovered && canPlay && !value) ? 0.45 : 0.08;
         material.emissiveIntensity += (target - material.emissiveIntensity) * Math.min(1, delta * 6);
         const targetColor = isWinning
@@ -251,7 +257,7 @@ function Cell({ idx, value, isWinning, canPlay, onPlay, turn }: CellProps) {
       {/* Rim ring on top of cell */}
       <mesh ref={rimRef} position={[0, CELL_HEIGHT / 2 + 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[CELL_SIZE * 0.42, CELL_SIZE * 0.47, 64]} />
-        <meshBasicMaterial color={rimColor} transparent opacity={0.18} toneMapped={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={rimColor} transparent opacity={0.18} toneMapped={false} side={DoubleSide} />
       </mesh>
 
       {value && (
@@ -282,8 +288,8 @@ function WinBeam({ status }: { status: Status }) {
     const [a, , c] = status.line;
     const pa = cellPosition(a);
     const pc = cellPosition(c);
-    const start = new THREE.Vector3(pa[0], 0.42, pa[2]);
-    const end = new THREE.Vector3(pc[0], 0.42, pc[2]);
+    const start = new Vector3(pa[0], 0.42, pa[2]);
+    const end = new Vector3(pc[0], 0.42, pc[2]);
     const mid = start.clone().add(end).multiplyScalar(0.5);
     const length = start.distanceTo(end) + 0.5;
     const dir = end.clone().sub(start).normalize();
@@ -379,7 +385,7 @@ function Particles({ status, seed }: { status: Status; seed: number }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[data.positions, 3]} />
       </bufferGeometry>
-      <pointsMaterial color={color} size={0.07} sizeAttenuation transparent opacity={1} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} />
+      <pointsMaterial color={color} size={0.07} sizeAttenuation transparent opacity={1} toneMapped={false} depthWrite={false} blending={AdditiveBlending} />
     </points>
   );
 }
@@ -389,8 +395,8 @@ function CameraRig({ status, lastMoveTs }: { status: Status; lastMoveTs: number 
   const idleAngle = useRef(0);
   const winAngle = useRef(0);
   const dolly = useRef(0);
-  const target = useRef(new THREE.Vector3(0, 0, 0));
-  const desired = useRef(new THREE.Vector3());
+  const target = useRef(new Vector3(0, 0, 0));
+  const desired = useRef(new Vector3());
 
   useFrame((_, delta) => {
     const now = performance.now();
@@ -473,7 +479,7 @@ function GridBars({ turn, status }: { turn: Player; status: Status }) {
     for (const r of [r1, r2, r3, r4]) {
       if (!r.current) continue;
       const mat = r.current.material as THREE.MeshBasicMaterial;
-      (mat.color as THREE.Color).lerp(targetColor, delta * 4);
+      (mat.color as Color).lerp(targetColor, delta * 4);
       mat.opacity = Math.min(pulse * (status.kind === "win" ? 1.5 : 1.0), 1);
     }
   });
@@ -566,15 +572,15 @@ function VictoryPillars({ status }: { status: Status }) {
     <>
       <mesh ref={r0} position={[x0, PILLAR_H / 2, z0]} scale={[1, 0, 1]}>
         <cylinderGeometry args={[0.06, 0.45, PILLAR_H, 16, 1, true]} />
-        <meshBasicMaterial color={color} transparent opacity={0} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={color} transparent opacity={0} toneMapped={false} depthWrite={false} blending={AdditiveBlending} side={DoubleSide} />
       </mesh>
       <mesh ref={r1} position={[x1, PILLAR_H / 2, z1]} scale={[1, 0, 1]}>
         <cylinderGeometry args={[0.06, 0.45, PILLAR_H, 16, 1, true]} />
-        <meshBasicMaterial color={color} transparent opacity={0} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={color} transparent opacity={0} toneMapped={false} depthWrite={false} blending={AdditiveBlending} side={DoubleSide} />
       </mesh>
       <mesh ref={r2} position={[x2, PILLAR_H / 2, z2]} scale={[1, 0, 1]}>
         <cylinderGeometry args={[0.06, 0.45, PILLAR_H, 16, 1, true]} />
-        <meshBasicMaterial color={color} transparent opacity={0} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={color} transparent opacity={0} toneMapped={false} depthWrite={false} blending={AdditiveBlending} side={DoubleSide} />
       </mesh>
     </>
   );
@@ -630,7 +636,7 @@ function DrawBurst({ status, seed }: { status: Status; seed: number }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[data.positions, 3]} />
       </bufferGeometry>
-      <pointsMaterial size={0.06} color="#9aa5ff" transparent opacity={1} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} />
+      <pointsMaterial size={0.06} color="#9aa5ff" transparent opacity={1} toneMapped={false} depthWrite={false} blending={AdditiveBlending} />
     </points>
   );
 }
@@ -655,25 +661,13 @@ interface SceneProps {
 
 export default function Scene({ board, status, turn, canPlay, onPlay, lastMoveTs }: SceneProps) {
   const winSet = useMemo(() => new Set(status.kind === "win" ? status.line : []), [status]);
-  const [showEffects, setShowEffects] = useState(false);
-
-  useEffect(() => {
-    const timerId = window.setTimeout(() => {
-      startTransition(() => {
-        setShowEffects(true);
-      });
-    }, 150);
-    return () => {
-      window.clearTimeout(timerId);
-    };
-  }, []);
 
   return (
     <Canvas
       shadows
       dpr={[1, 2]}
       camera={{ position: [0, 4.4, 5.6], fov: 42 }}
-      gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping }}
+      gl={{ antialias: true, powerPreference: "high-performance", toneMapping: ACESFilmicToneMapping }}
     >
       <color attach="background" args={["#04041a"]} />
       <fog attach="fog" args={["#04041a", 9, 22]} />
@@ -715,11 +709,6 @@ export default function Scene({ board, status, turn, canPlay, onPlay, lastMoveTs
       </group>
 
       <Floor />
-      {showEffects && (
-        <Suspense fallback={null}>
-          <SceneEffects />
-        </Suspense>
-      )}
     </Canvas>
   );
 }

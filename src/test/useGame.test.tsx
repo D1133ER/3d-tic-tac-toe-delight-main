@@ -15,6 +15,7 @@ function playMoves(result: { current: GameHook }, moves: number[]) {
 describe("useGame", () => {
   afterEach(() => {
     vi.useRealTimers();
+    window.localStorage.clear();
   });
 
   it("starts with a playable board and zeroed scores", () => {
@@ -26,6 +27,7 @@ describe("useGame", () => {
     expect(result.current.state.scores).toEqual({ X: 0, O: 0, draws: 0 });
     expect(result.current.state.mode).toBe("ai");
     expect(result.current.state.aiPlayer).toBe("O");
+    expect(result.current.state.aiDifficulty).toBe("hard");
     expect(result.current.state.moveHistory).toEqual([]);
   });
 
@@ -158,5 +160,47 @@ describe("useGame", () => {
     expect(result.current.state.turn).toBe("X");
     expect(result.current.state.moveHistory).toHaveLength(2);
     expect(result.current.state.moveHistory[1].player).toBe("O");
+  });
+
+  it("persists preferences and scores to localStorage", () => {
+    const { result } = renderHook(() => useGame());
+
+    act(() => {
+      result.current.setAiDifficulty("medium");
+      result.current.setAiPlayer("X");
+      result.current.setMode("2p");
+    });
+
+    playMoves(result, [0, 3, 1, 4, 2]);
+
+    const raw = window.localStorage.getItem("ttt3d:state:v1");
+    expect(raw).not.toBeNull();
+
+    const parsed = JSON.parse(raw ?? "{}");
+    expect(parsed).toMatchObject({
+      mode: "2p",
+      aiPlayer: "O",
+      aiDifficulty: "medium",
+      scores: { X: 1, O: 0, draws: 0 },
+    });
+  });
+
+  it("hydrates initial state from localStorage", () => {
+    window.localStorage.setItem(
+      "ttt3d:state:v1",
+      JSON.stringify({
+        mode: "ai",
+        aiPlayer: "X",
+        aiDifficulty: "easy",
+        scores: { X: 2, O: 1, draws: 3 },
+      })
+    );
+
+    const { result } = renderHook(() => useGame());
+
+    expect(result.current.state.mode).toBe("ai");
+    expect(result.current.state.aiPlayer).toBe("X");
+    expect(result.current.state.aiDifficulty).toBe("easy");
+    expect(result.current.state.scores).toEqual({ X: 2, O: 1, draws: 3 });
   });
 });

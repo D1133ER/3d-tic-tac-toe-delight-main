@@ -2,18 +2,19 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { GameState, Mode } from "@/game/useGame";
-import type { Player } from "@/game/engine";
+import type { AIDifficulty, Player } from "@/game/engine";
 
 interface HUDProps {
   state: GameState;
   onMode: (m: Mode) => void;
   onAiSide: (p: Player) => void;
+  onAiDifficulty: (difficulty: AIDifficulty) => void;
   onNewRound: () => void;
   onReset: () => void;
 }
 
-export default function HUD({ state, onMode, onAiSide, onNewRound, onReset }: HUDProps) {
-  const { mode, aiPlayer, turn, status, scores } = state;
+export default function HUD({ state, onMode, onAiSide, onAiDifficulty, onNewRound, onReset }: HUDProps) {
+  const { mode, aiPlayer, aiDifficulty, turn, status, scores } = state;
 
   return (
     <>
@@ -57,16 +58,34 @@ export default function HUD({ state, onMode, onAiSide, onNewRound, onReset }: HU
       {/* AI side toggle */}
       {mode === "ai" && (
         <div className="pointer-events-none absolute left-1/2 top-20 sm:top-24 z-10 -translate-x-1/2">
-          <div className="pointer-events-auto glass rounded-full px-1 py-1 flex items-center gap-1 text-xs font-medium">
-            <span className="px-3 text-muted-foreground">AI plays</span>
-            <button
-              onClick={() => onAiSide("X")}
-              className={cn("px-3 py-1 rounded-full transition", aiPlayer === "X" ? "bg-primary/30 neon-text-x" : "text-foreground/60")}
-            >X</button>
-            <button
-              onClick={() => onAiSide("O")}
-              className={cn("px-3 py-1 rounded-full transition", aiPlayer === "O" ? "bg-secondary/30 neon-text-o" : "text-foreground/60")}
-            >O</button>
+          <div className="pointer-events-auto flex flex-col items-center gap-2 sm:flex-row sm:items-stretch">
+            <div className="glass rounded-full px-1 py-1 flex items-center gap-1 text-xs font-medium">
+              <span className="px-3 text-muted-foreground">AI plays</span>
+              <button
+                onClick={() => onAiSide("X")}
+                className={cn("px-3 py-1 rounded-full transition", aiPlayer === "X" ? "bg-primary/30 neon-text-x" : "text-foreground/60")}
+              >X</button>
+              <button
+                onClick={() => onAiSide("O")}
+                className={cn("px-3 py-1 rounded-full transition", aiPlayer === "O" ? "bg-secondary/30 neon-text-o" : "text-foreground/60")}
+              >O</button>
+            </div>
+
+            <div className="glass rounded-full px-1 py-1 flex items-center gap-1 text-xs font-medium">
+              <span className="px-3 text-muted-foreground">Difficulty</span>
+              <button
+                onClick={() => onAiDifficulty("easy")}
+                className={cn("px-3 py-1 rounded-full transition", aiDifficulty === "easy" ? "bg-primary/25 text-foreground" : "text-foreground/60")}
+              >Easy</button>
+              <button
+                onClick={() => onAiDifficulty("medium")}
+                className={cn("px-3 py-1 rounded-full transition", aiDifficulty === "medium" ? "bg-primary/25 text-foreground" : "text-foreground/60")}
+              >Medium</button>
+              <button
+                onClick={() => onAiDifficulty("hard")}
+                className={cn("px-3 py-1 rounded-full transition", aiDifficulty === "hard" ? "bg-primary/25 text-foreground" : "text-foreground/60")}
+              >Hard</button>
+            </div>
           </div>
         </div>
       )}

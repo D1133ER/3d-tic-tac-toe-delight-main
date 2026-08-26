@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { bestMove, EMPTY_BOARD, getWinner, isDraw, other, type Board, type Player } from "./engine";
+import { chooseAIMove, EMPTY_BOARD, getWinner, isDraw, other, type AIDifficulty, type Board, type Player } from "./engine";
 
 export type Mode = "2p" | "ai";
+const STORAGE_KEY = "ttt3d:state:v1";
+const DEFAULT_SCORES = { X: 0, O: 0, draws: 0 };
+
 export type Status =
   | { kind: "playing" }
   | { kind: "win"; winner: Player; line: readonly [number, number, number] }
@@ -14,18 +17,51 @@ export interface GameState {
   scores: { X: number; O: number; draws: number };
   mode: Mode;
   aiPlayer: Player; // which side the AI plays in "ai" mode
+  aiDifficulty: AIDifficulty;
   moveHistory: { index: number; player: Player; ts: number }[];
 }
 
 type MoveEntry = GameState["moveHistory"][number];
 
-const initial = (mode: Mode = "ai", aiPlayer: Player = "O"): GameState => ({
+function loadPersistedState(): Partial<Pick<GameState, "mode" | "aiPlayer" | "aiDifficulty" | "scores">> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<Pick<GameState, "mode" | "aiPlayer" | "aiDifficulty" | "scores">>;
+    return {
+      mode: parsed.mode === "2p" || parsed.mode === "ai" ? parsed.mode : undefined,
+      aiPlayer: parsed.aiPlayer === "X" || parsed.aiPlayer === "O" ? parsed.aiPlayer : undefined,
+      aiDifficulty:
+        parsed.aiDifficulty === "easy" || parsed.aiDifficulty === "medium" || parsed.aiDifficulty === "hard"
+          ? parsed.aiDifficulty
+          : undefined,
+      scores:
+        parsed.scores &&
+        typeof parsed.scores.X === "number" &&
+        typeof parsed.scores.O === "number" &&
+        typeof parsed.scores.draws === "number"
+          ? parsed.scores
+          : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+const initial = (
+  mode: Mode = "ai",
+  aiPlayer: Player = "O",
+  aiDifficulty: AIDifficulty = "hard",
+  scores: GameState["scores"] = DEFAULT_SCORES
+): GameState => ({
   board: [...EMPTY_BOARD],
   turn: "X",
   status: { kind: "playing" },
-  scores: { X: 0, O: 0, draws: 0 },
+  scores: { ...scores },
   mode,
   aiPlayer,
+  aiDifficulty,
   moveHistory: [],
 });
 
@@ -63,7 +99,15 @@ function applyMove(prev: GameState, index: number, player: Player, ts: number): 
 }
 
 export function useGame() {
-  const [state, setState] = useState<GameState>(() => initial());
+  const [state, setState] = useState<GameState>(() => {
+    const persisted = loadPersistedState();
+    return initial(
+      persisted.mode ?? "ai",
+      persisted.aiPlayer ?? "O",
+      persisted.aiDifficulty ?? "hard",
+      persisted.scores ?? DEFAULT_SCORES
+    );
+  });
   const lockRef = useRef(false);
 
   const place = useCallback((idx: number) => {
@@ -78,6 +122,17 @@ export function useGame() {
     place(idx);
   }, [place, state]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const payload = {
+      mode: state.mode,
+      aiPlayer: state.aiPlayer,
+      aiDifficulty: state.aiDifficulty,
+      scores: state.scores,
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  }, [state.mode, state.aiPlayer, state.aiDifficulty, state.scores]);
+
   // AI move
   useEffect(() => {
     if (state.mode !== "ai") return;
@@ -87,14 +142,14 @@ export function useGame() {
     const t = setTimeout(() => {
       setState((prev) => {
         if (prev.status.kind !== "playing" || prev.turn !== prev.aiPlayer) return prev;
-        const move = bestMove(prev.board.slice(), prev.aiPlayer);
+        const move = chooseAIMove(prev.board.slice(), prev.aiPlayer, prev.aiDifficulty);
         if (move < 0) return prev;
         return applyMove(prev, move, prev.aiPlayer, performance.now());
       });
       lockRef.current = false;
     }, 550);
     return () => { clearTimeout(t); lockRef.current = false; };
-  }, [state.turn, state.status, state.mode, state.aiPlayer]);
+  }, [state.turn, state.status, state.mode, state.aiPlayer, state.aiDifficulty]);
 
   const newRound = useCallback((startingPlayer: Player = "X") => {
     setState((prev) => ({
@@ -107,16 +162,20 @@ export function useGame() {
   }, []);
 
   const resetMatch = useCallback(() => {
-    setState((prev) => ({ ...initial(prev.mode, prev.aiPlayer) }));
+    setState((prev) => ({ ...initial(prev.mode, prev.aiPlayer, prev.aiDifficulty) }));
   }, []);
 
   const setMode = useCallback((mode: Mode) => {
-    setState(() => initial(mode, "O"));
+    setState((prev) => initial(mode, "O", prev.aiDifficulty));
   }, []);
 
   const setAiPlayer = useCallback((p: Player) => {
-    setState((prev) => ({ ...initial(prev.mode, p) }));
+    setState((prev) => ({ ...initial(prev.mode, p, prev.aiDifficulty) }));
   }, []);
 
-  return { state, tryPlace, newRound, resetMatch, setMode, setAiPlayer };
+  const setAiDifficulty = useCallback((difficulty: AIDifficulty) => {
+    setState((prev) => ({ ...initial(prev.mode, prev.aiPlayer, difficulty) }));
+  }, []);
+
+  return { state, tryPlace, newRound, resetMatch, setMode, setAiPlayer, setAiDifficulty };
 }
