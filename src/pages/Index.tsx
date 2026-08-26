@@ -5,7 +5,18 @@ import { useGame } from "@/game/useGame";
 const Scene = lazy(() => import("@/three/Scene"));
 
 const Index = () => {
-  const { state, tryPlace, newRound, resetMatch, setMode, setAiPlayer, setAiDifficulty } = useGame();
+  const {
+    state,
+    tryPlace,
+    newRound,
+    resetMatch,
+    setMode,
+    setAiPlayer,
+    setAiDifficulty,
+    createOnlineRoom,
+    joinOnlineRoom,
+    leaveOnlineRoom,
+  } = useGame();
 
   const lastMoveTs = useMemo(() => {
     return state.moveHistory.length ? state.moveHistory[state.moveHistory.length - 1].ts : 0;
@@ -15,6 +26,10 @@ const Index = () => {
     if (state.status.kind !== "playing") return false;
     if (state.board[idx]) return false;
     if (state.mode === "ai" && state.turn === state.aiPlayer) return false;
+    if (state.mode === "online") {
+      if (!state.online.connected || !state.online.player) return false;
+      if (state.turn !== state.online.player) return false;
+    }
     return true;
   };
 
@@ -38,6 +53,9 @@ const Index = () => {
         onMode={setMode}
         onAiSide={setAiPlayer}
         onAiDifficulty={setAiDifficulty}
+        onCreateRoom={createOnlineRoom}
+        onJoinRoom={joinOnlineRoom}
+        onLeaveRoom={leaveOnlineRoom}
         onNewRound={() => newRound("X")}
         onReset={resetMatch}
       />

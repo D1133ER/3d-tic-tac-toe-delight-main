@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,12 +10,26 @@ interface HUDProps {
   onMode: (m: Mode) => void;
   onAiSide: (p: Player) => void;
   onAiDifficulty: (difficulty: AIDifficulty) => void;
+  onCreateRoom: () => void;
+  onJoinRoom: (roomCode: string) => void;
+  onLeaveRoom: () => void;
   onNewRound: () => void;
   onReset: () => void;
 }
 
-export default function HUD({ state, onMode, onAiSide, onAiDifficulty, onNewRound, onReset }: HUDProps) {
-  const { mode, aiPlayer, aiDifficulty, turn, status, scores } = state;
+export default function HUD({
+  state,
+  onMode,
+  onAiSide,
+  onAiDifficulty,
+  onCreateRoom,
+  onJoinRoom,
+  onLeaveRoom,
+  onNewRound,
+  onReset,
+}: HUDProps) {
+  const { mode, aiPlayer, aiDifficulty, turn, status, scores, online } = state;
+  const [roomCode, setRoomCode] = useState("");
 
   return (
     <>
@@ -32,11 +47,11 @@ export default function HUD({ state, onMode, onAiSide, onAiDifficulty, onNewRoun
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2">
-          <div className="glass rounded-full p-1 flex items-center text-sm font-medium">
+          <div className="glass rounded-full p-1 flex flex-wrap items-center justify-end text-xs sm:text-sm font-medium">
             <button
               onClick={() => onMode("2p")}
               className={cn(
-                "px-4 py-1.5 rounded-full transition-all",
+                "px-3 sm:px-4 py-1.5 rounded-full transition-all",
                 mode === "2p" ? "bg-primary text-primary-foreground shadow-[0_0_24px_hsl(var(--primary)/0.6)]" : "text-foreground/70 hover:text-foreground"
               )}
             >
@@ -45,15 +60,36 @@ export default function HUD({ state, onMode, onAiSide, onAiDifficulty, onNewRoun
             <button
               onClick={() => onMode("ai")}
               className={cn(
-                "px-4 py-1.5 rounded-full transition-all",
+                "px-3 sm:px-4 py-1.5 rounded-full transition-all",
                 mode === "ai" ? "bg-primary text-primary-foreground shadow-[0_0_24px_hsl(var(--primary)/0.6)]" : "text-foreground/70 hover:text-foreground"
               )}
             >
               Vs AI
             </button>
+            <button
+              onClick={() => onMode("online")}
+              className={cn(
+                "px-3 sm:px-4 py-1.5 rounded-full transition-all flex items-center gap-1",
+                mode === "online" ? "bg-primary text-primary-foreground shadow-[0_0_24px_hsl(var(--primary)/0.6)]" : "text-foreground/70 hover:text-foreground"
+              )}
+            >
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Online
+            </button>
           </div>
         </div>
       </div>
+
+      {mode !== "online" && (
+        <div className="pointer-events-none absolute right-4 top-20 sm:top-24 z-10">
+          <button
+            onClick={() => onMode("online")}
+            className="pointer-events-auto glass rounded-full px-3 py-1.5 text-xs sm:text-sm font-medium text-foreground/90 hover:text-foreground border border-emerald-400/40"
+          >
+            Try Online Multiplayer
+          </button>
+        </div>
+      )}
 
       {/* AI side toggle */}
       {mode === "ai" && (
@@ -90,6 +126,56 @@ export default function HUD({ state, onMode, onAiSide, onAiDifficulty, onNewRoun
         </div>
       )}
 
+      {mode === "online" && (
+        <div className="pointer-events-none absolute left-1/2 top-20 sm:top-24 z-10 -translate-x-1/2">
+          <div className="pointer-events-auto rounded-2xl p-3 sm:p-4 min-w-[320px] sm:min-w-[520px] border border-primary/35 bg-[#111633]/95 shadow-[0_16px_48px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+            <p className="text-xs uppercase tracking-[0.16em] text-foreground/90 font-semibold">Online multiplayer</p>
+
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button
+                onClick={onCreateRoom}
+                disabled={online.busy}
+                className="bg-indigo-500/35 hover:bg-indigo-500/50 border border-indigo-300/40 text-foreground disabled:opacity-60"
+                variant="secondary"
+              >
+                Create room
+              </Button>
+
+              <input
+                value={roomCode}
+                onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+                placeholder="Room code"
+                className="h-9 min-w-[150px] rounded-md border border-primary/40 bg-black/30 px-3 text-sm text-foreground placeholder:text-foreground/50 outline-none focus:border-primary/80"
+                maxLength={8}
+              />
+
+              <Button
+                onClick={() => onJoinRoom(roomCode)}
+                disabled={online.busy || !roomCode.trim()}
+                variant="secondary"
+                className="bg-emerald-500/30 hover:bg-emerald-500/45 border border-emerald-300/35 text-foreground disabled:opacity-60"
+              >
+                Join room
+              </Button>
+
+              {online.roomId && (
+                <Button onClick={onLeaveRoom} variant="ghost" className="text-foreground/80 hover:text-foreground border border-foreground/20">
+                  Leave
+                </Button>
+              )}
+            </div>
+
+            <div className="mt-2 text-xs text-foreground/80 flex flex-wrap items-center gap-x-3 gap-y-1">
+              {online.roomId ? <span>Room: <span className="text-foreground font-semibold tracking-wide">{online.roomId}</span></span> : <span>No room connected</span>}
+              {online.player && <span>You are {online.player}</span>}
+              <span>Players connected: {online.playersConnected}</span>
+            </div>
+
+            {online.error && <p className="mt-2 text-xs text-red-300">{online.error}</p>}
+          </div>
+        </div>
+      )}
+
       {/* Bottom HUD */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 p-4 sm:p-6">
         <AnimatePresence mode="wait">
@@ -105,6 +191,9 @@ export default function HUD({ state, onMode, onAiSide, onAiDifficulty, onNewRoun
               <span className={turn === "X" ? "neon-text-x font-bold" : "neon-text-o font-bold"}>{turn}</span>
               {mode === "ai" && turn === aiPlayer && (
                 <span className="ml-2 text-muted-foreground italic">thinking…</span>
+              )}
+              {mode === "online" && online.player && turn === online.player && (
+                <span className="ml-2 text-muted-foreground italic">your move</span>
               )}
             </motion.div>
           ) : (

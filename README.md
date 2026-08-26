@@ -40,9 +40,38 @@ Default local URL:
 - `npm run build` - Build production bundle
 - `npm run build:dev` - Build in development mode
 - `npm run preview` - Preview production build locally
+- `npm run multiplayer:server` - Start in-memory multiplayer server on port `8787`
 - `npm run lint` - Run ESLint
 - `npm run test` - Run tests once with Vitest
 - `npm run test:watch` - Run Vitest in watch mode
+
+## Online Multiplayer
+
+The app now supports room-based multiplayer over a lightweight SSE server.
+
+### Start the server
+
+```bash
+npm run multiplayer:server
+```
+
+### Start the client
+
+```bash
+npm run dev
+```
+
+### Play online
+
+1. Switch game mode to `Online`.
+2. One player clicks `Create room` and shares the room code.
+3. Second player enters the room code and clicks `Join room`.
+4. Both players can play in real-time with synchronized board state.
+
+### Configuring server URL
+
+By default the frontend connects to `http://localhost:8787`.
+Set `VITE_MULTIPLAYER_SERVER_URL` if your server runs elsewhere.
 
 ## Project Structure
 
